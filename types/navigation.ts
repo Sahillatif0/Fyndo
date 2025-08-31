@@ -1,5 +1,4 @@
-import { NavigatorScreenParams } from '@react-navigation/native';
-import { CompositeScreenProps } from '@react-navigation/native';
+import { CompositeScreenProps, NavigatorScreenParams } from '@react-navigation/native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { StackScreenProps } from '@react-navigation/stack';
 
@@ -11,15 +10,12 @@ export type TabParamList = {
 };
 
 export type RootStackParamList = {
+  Auth: undefined;
+  CompleteProfile: undefined;
   Main: NavigatorScreenParams<TabParamList>;
-  Chat: {
-    itemName: string;
-    ownerName: string;
-    qrId: string;
-  };
-  RegisterItem: {
-    qrCode: string;
-  };
+  Chat: { itemName: string; ownerName: string; qrId: string };
+  RegisterItem: { qrCode: string };
+  ItemDetail: { stickerId: string };
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = StackScreenProps<
@@ -29,5 +25,5 @@ export type RootStackScreenProps<T extends keyof RootStackParamList> = StackScre
 
 export type TabScreenProps<T extends keyof TabParamList> = CompositeScreenProps<
   BottomTabScreenProps<TabParamList, T>,
-  RootStackScreenProps<keyof RootStackParamList>
+  RootStackScreenProps<'Main'>
 >;

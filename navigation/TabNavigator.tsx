@@ -1,4 +1,5 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { TabParamList } from '../types/navigation';
 
@@ -10,6 +11,7 @@ import ProfileScreen from '../screens/ProfileScreen';
 const Tab = createBottomTabNavigator<TabParamList>();
 
 export function TabNavigator() {
+  const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -32,14 +34,21 @@ export function TabNavigator() {
         },
         tabBarActiveTintColor: '#F97316', // Orange color from design
         tabBarInactiveTintColor: '#9CA3AF', // Gray color
-        tabBarStyle: {
-          backgroundColor: '#FFFFFF',
-          borderTopWidth: 1,
-          borderTopColor: '#F3F4F6',
-          paddingBottom: 8,
-          paddingTop: 8,
-          height: 70,
-        },
+        tabBarStyle: [
+          {
+            backgroundColor: '#FFFFFF',
+            borderTopWidth: 1,
+            borderTopColor: '#F3F4F6',
+            paddingBottom: 8,
+            paddingTop: 8,
+            height: 70,
+          },
+          {
+            // Add extra space for Android/iOS system gesture/nav bar
+            paddingBottom: Math.max(6, insets.bottom * 0.5),
+            height: 75 + insets.bottom,
+          }
+        ],
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: '500',

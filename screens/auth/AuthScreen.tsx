@@ -6,7 +6,52 @@ import { auth } from '../../config/firebase';
 import { useAuthStore } from '../../store';
 import { useCustomAlert } from '../../components/CustomAlert';
 
-export default function AuthScreen() {
+// Stable input field component (outside AuthScreen so it never remounts on parent re-renders)
+interface BaseInputProps {
+  icon: string;
+  placeholder: string;
+  value: string;
+  onChange: (text: string) => void;
+  secure?: boolean;
+  showToggle?: boolean;
+  isVisible?: boolean; // for password visibility
+  onToggle?: () => void;
+  keyboardType?: 'default' | 'email-address';
+  textContentType?: string;
+  autoCapitalize?: 'none' | 'words' | 'sentences' | 'characters';
+}
+
+const FormInput: React.FC<BaseInputProps> = React.memo(({ icon, placeholder, value, onChange, secure, showToggle, isVisible, onToggle, keyboardType='default', textContentType='none', autoCapitalize='none' }) => {
+  return (
+    <View className="bg-white rounded-2xl border border-gray-100 flex-row items-center px-4 py-4 mb-4">
+      <Ionicons name={icon as any} size={20} color="#9CA3AF" />
+      <TextInput
+        placeholder={placeholder}
+        placeholderTextColor="#9CA3AF"
+        value={value}
+        onChangeText={onChange}
+        secureTextEntry={secure && !isVisible}
+        className="flex-1 ml-3 text-gray-900 font-medium"
+        autoCapitalize={autoCapitalize}
+        keyboardType={keyboardType}
+        autoCorrect={false}
+        textContentType={textContentType as any}
+        blurOnSubmit={false}
+      />
+      {showToggle && (
+        <TouchableOpacity onPress={onToggle} accessibilityRole="button" accessibilityLabel={isVisible ? 'Hide password' : 'Show password'}>
+          <Ionicons 
+            name={isVisible ? 'eye-outline' : 'eye-off-outline'} 
+            size={20} 
+            color="#9CA3AF" 
+          />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+});
+
+export default function AuthScreen({ navigation }: any) {
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,12 +77,14 @@ export default function AuthScreen() {
   };
 
   const handleAuth = async () => {
-    if (!email || !password) {
+  const trimmedEmail = email.trim();
+
+  if (!trimmedEmail || !password) {
       showAlert('Error', 'Please fill in all fields');
       return;
     }
 
-    if (!isLogin && password !== confirmPassword) {
+  if (!isLogin && password !== confirmPassword) {
       showAlert('Error', 'Passwords do not match');
       return;
     }
@@ -46,9 +93,11 @@ export default function AuthScreen() {
 
     try {
       if (isLogin) {
-        await signInWithEmailAndPassword(auth, email, password);
+        await signInWithEmailAndPassword(auth, trimmedEmail, password);
       } else {
-        await createUserWithEmailAndPassword(auth, email, password);
+        await createUserWithEmailAndPassword(auth, trimmedEmail, password);
+        // Route new users to complete profile screen
+        navigation?.navigate?.('CompleteProfile');
       }
     } catch (error: any) {
       let errorMessage = 'An error occurred';
@@ -79,44 +128,6 @@ export default function AuthScreen() {
     }
   };
 
-  const InputField = ({ 
-    icon, 
-    placeholder, 
-    value, 
-    onChangeText, 
-    secureTextEntry = false,
-    showPasswordToggle = false 
-  }: {
-    icon: string;
-    placeholder: string;
-    value: string;
-    onChangeText: (text: string) => void;
-    secureTextEntry?: boolean;
-    showPasswordToggle?: boolean;
-  }) => (
-    <View className="bg-white rounded-2xl border border-gray-100 flex-row items-center px-4 py-4 mb-4">
-      <Ionicons name={icon as any} size={20} color="#9CA3AF" />
-      <TextInput
-        placeholder={placeholder}
-        placeholderTextColor="#9CA3AF"
-        value={value}
-        onChangeText={onChangeText}
-        secureTextEntry={secureTextEntry && !showPassword}
-        className="flex-1 ml-3 text-gray-900 font-medium"
-        autoCapitalize="none"
-      />
-      {showPasswordToggle && (
-        <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-          <Ionicons 
-            name={showPassword ? 'eye-outline' : 'eye-off-outline'} 
-            size={20} 
-            color="#9CA3AF" 
-          />
-        </TouchableOpacity>
-      )}
-    </View>
-  );
-
   return (
     <View className="flex-1 bg-orange-50">
       <StatusBar barStyle="dark-content" backgroundColor="#FFF7ED" />
@@ -143,29 +154,39 @@ export default function AuthScreen() {
           {isLogin ? 'Sign In' : 'Create Account'}
         </Text>
 
-        <InputField
+        <FormInput
           icon="mail-outline"
           placeholder="Email address"
           value={email}
-          onChangeText={setEmail}
+          onChange={setEmail}
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          autoCapitalize="none"
         />
 
-        <InputField
+        <FormInput
           icon="lock-closed-outline"
           placeholder="Password"
           value={password}
-          onChangeText={setPassword}
-          secureTextEntry={true}
-          showPasswordToggle={true}
+          onChange={setPassword}
+          secure={true}
+          showToggle={true}
+          isVisible={showPassword}
+          onToggle={() => setShowPassword(p => !p)}
+          textContentType="password"
+          autoCapitalize="none"
         />
 
         {!isLogin && (
-          <InputField
+          <FormInput
             icon="lock-closed-outline"
             placeholder="Confirm password"
             value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            secureTextEntry={true}
+            onChange={setConfirmPassword}
+            secure={true}
+            isVisible={showPassword}
+            textContentType="password"
+            autoCapitalize="none"
           />
         )}
 

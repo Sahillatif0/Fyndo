@@ -16,7 +16,8 @@ The app follows a **soft orange, white, beige, and black/grey accent** color pal
 
 - **Framework**: Expo (React Native)
 - **State Management**: Zustand
-- **Backend**: Firebase (Firestore + Firebase Auth)
+- **Backend**: Firebase (Firestore + Firebase Auth)  
+   (Avatars stored as small base64 strings in Firestore; Firebase Storage not used to avoid extra costs.)
 - **Styling**: NativeWind (Tailwind CSS for React Native)
 - **Navigation**: React Navigation (Bottom Tabs + Stack)
 - **QR Scanning**: Expo BarcodeScanner
@@ -38,7 +39,7 @@ This app uses Firebase for backend services. You'll need to set up environment v
    EXPO_PUBLIC_FIREBASE_API_KEY=your_api_key_here
    EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
    EXPO_PUBLIC_FIREBASE_PROJECT_ID=your_project_id
-   EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
+   # EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=your_project.appspot.com (not required now; Storage removed)
    EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
    EXPO_PUBLIC_FIREBASE_APP_ID=your_app_id
    EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID=your_measurement_id
@@ -190,7 +191,7 @@ users/{userId}/
 
 ### Phase 2 Features:
 - [ ] Connect item management to Firestore
-- [ ] Implement image upload to Firebase Storage
+- [ ] (Optional) Switch avatar storage to Firebase Storage (currently inline base64 in Firestore)
 - [ ] Add search and filtering for items
 - [ ] Push notifications
 - [ ] Offline support

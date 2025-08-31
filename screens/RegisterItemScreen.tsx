@@ -1,26 +1,24 @@
 import React, { useState } from 'react';
-import { 
-  View, 
-  Text, 
-  TextInput, 
-  TouchableOpacity, 
-  ScrollView, 
-  StatusBar 
-} from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StatusBar, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { CommonActions } from '@react-navigation/native';
 import { RootStackParamList } from '../types/navigation';
 import { useStickersStore, useAuthStore } from '../store';
+import * as ImagePicker from 'expo-image-picker';
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from '../config/firebase';
 import { navigateToTab } from '../utils/navigation';
 import { useCustomAlert } from '../components/CustomAlert';
+import { useResponsive } from '../hooks/useResponsive';
 
 type RegisterItemScreenNavigationProp = StackNavigationProp<RootStackParamList, 'RegisterItem'>;
 type RegisterItemScreenRouteProp = RouteProp<RootStackParamList, 'RegisterItem'>;
 
 export default function RegisterItemScreen() {
   const navigation = useNavigation<RegisterItemScreenNavigationProp>();
+  const { isSmallPhone, scale } = useResponsive();
   const route = useRoute<RegisterItemScreenRouteProp>();
   const { addSticker } = useStickersStore();
   const { userProfile, user } = useAuthStore();
@@ -34,6 +32,8 @@ export default function RegisterItemScreen() {
   const [category, setCategory] = useState('Personal Items');
   const [ownerNotes, setOwnerNotes] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [images, setImages] = useState<string[]>([]);
+  const [picking, setPicking] = useState(false);
 
   const categories = [
     'Personal Items',
@@ -55,6 +55,42 @@ export default function RegisterItemScreen() {
     }
     // For other QR codes, generate a simple ID
     return `FY${qrCode.slice(-3).toUpperCase()}`;
+  };
+
+  const pickFromGallery = async () => {
+    if (picking) return; setPicking(true);
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') { showAlert('Permission', 'Gallery access denied'); return; }
+      const res = await ImagePicker.launchImageLibraryAsync({ base64: true, quality: 0.5 });
+      if (!res.canceled && res.assets?.length) {
+        const a = res.assets[0];
+        if (a.base64) {
+          const uri = `data:${a.mimeType || 'image/jpeg'};base64,${a.base64}`;
+          setImages(prev => [...prev, uri]);
+        }
+      }
+    } catch (e) {
+      console.warn('pick image failed', e);
+    } finally { setPicking(false); }
+  };
+
+  const takePhoto = async () => {
+    if (picking) return; setPicking(true);
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') { showAlert('Permission', 'Camera access denied'); return; }
+      const res = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.5 });
+      if (!res.canceled && res.assets?.length) {
+        const a = res.assets[0];
+        if (a.base64) {
+          const uri = `data:${a.mimeType || 'image/jpeg'};base64,${a.base64}`;
+          setImages(prev => [...prev, uri]);
+        }
+      }
+    } catch (e) {
+      console.warn('camera image failed', e);
+    } finally { setPicking(false); }
   };
 
   const handleRegister = async () => {
@@ -81,16 +117,26 @@ export default function RegisterItemScreen() {
         ownerName: userProfile?.displayName || user?.email?.split('@')[0] || 'Fyndo User',
         ownerNotes: ownerNotes.trim(),
         isLost: false,
-        images: [],
+        images,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
 
       addSticker(newSticker);
+
+      // Persist in Firestore (simple item doc under user)
+      try {
+        if (user) {
+          const itemDoc = { ...newSticker, uid: user.uid };
+          await setDoc(doc(db, 'items', newSticker.id), itemDoc, { merge: true });
+        }
+      } catch (e) {
+        console.warn('Firestore item save failed', e);
+      }
       
       showAlert(
-        '🎉 Item Successfully Registered!',
-        `Your ${itemName} is now protected with Fyndo. If you ever lose it, anyone who finds it can scan the QR code and contact you directly through the app.`,
+  '🎉 Item Successfully Registered!',
+  `Your ${itemName} is now protected with Fyndo. If you ever lose it, anyone who finds it can scan the QR code and contact you directly through the app.`,
         [
           {
             text: 'View My Items',
@@ -104,7 +150,7 @@ export default function RegisterItemScreen() {
               navigateToTab(navigation, 'Scan');
             }
           }
-        ]
+  ]
       );
     } catch (error) {
       showAlert('Error', 'Failed to register item. Please try again.');
@@ -115,18 +161,11 @@ export default function RegisterItemScreen() {
 
   const CategoryButton = ({ cat }: { cat: string }) => (
     <TouchableOpacity
-      className={`px-4 py-2 rounded-full mr-2 mb-2 ${
-        category === cat 
-          ? 'bg-orange-500' 
-          : 'bg-gray-100 border border-gray-200'
-      }`}
+      className={`${category === cat ? 'bg-orange-500' : 'bg-gray-100 border border-gray-200'} rounded-full mr-2 mb-2`}
+      style={{ paddingHorizontal: scale(16), paddingVertical: scale(8) }}
       onPress={() => setCategory(cat)}
     >
-      <Text className={`${
-        category === cat ? 'text-white font-semibold' : 'text-gray-600'
-      }`}>
-        {cat}
-      </Text>
+      <Text style={{ fontSize: scale(12) }} className={category === cat ? 'text-white font-semibold' : 'text-gray-600'}>{cat}</Text>
     </TouchableOpacity>
   );
 
@@ -135,72 +174,65 @@ export default function RegisterItemScreen() {
       <StatusBar barStyle="dark-content" backgroundColor="#F9FAFB" />
       
       {/* Header */}
-      <View className="bg-white px-6 pt-12 pb-6 border-b border-gray-100">
-        <View className="flex-row items-center mb-4">
-          <TouchableOpacity 
-            onPress={() => navigation.goBack()}
-            className="w-10 h-10 rounded-full bg-gray-100 items-center justify-center mr-4"
-          >
-            <Ionicons name="arrow-back" size={20} color="#4B5563" />
+      <View className="bg-white border-b border-gray-100" style={{ paddingHorizontal: scale(24), paddingTop: scale(48), paddingBottom: scale(24) }}>
+        <View className="flex-row items-center" style={{ marginBottom: scale(16) }}>
+          <TouchableOpacity onPress={() => navigation.goBack()} className="rounded-full bg-gray-100 items-center justify-center" style={{ width: scale(40), height: scale(40), marginRight: scale(16) }}>
+            <Ionicons name="arrow-back" size={scale(20)} color="#4B5563" />
           </TouchableOpacity>
-          
           <View className="flex-1">
-            <Text className="font-bold text-gray-900 text-xl">Register Your Item</Text>
-            <Text className="text-sm text-gray-500">Protect your valuable belongings</Text>
+            <Text className="font-bold text-gray-900" style={{ fontSize: scale(20), marginBottom: scale(2) }}>Register Your Item</Text>
+            <Text className="text-gray-500" style={{ fontSize: scale(12) }}>Protect your valuable belongings</Text>
           </View>
         </View>
-
-        {/* QR Code Info */}
-        <View className="bg-green-50 border border-green-200 rounded-2xl p-4">
+        <View className="bg-green-50 border border-green-200 rounded-2xl" style={{ padding: scale(16) }}>
           <View className="flex-row items-center">
-            <View className="w-10 h-10 bg-green-100 rounded-lg items-center justify-center mr-3">
-              <Ionicons name="qr-code" size={20} color="#10B981" />
+            <View className="bg-green-100 rounded-lg items-center justify-center" style={{ width: scale(40), height: scale(40), marginRight: scale(12) }}>
+              <Ionicons name="qr-code" size={scale(20)} color="#10B981" />
             </View>
             <View className="flex-1">
-              <Text className="font-semibold text-green-900">QR Code Scanned</Text>
-              <Text className="text-sm text-green-600">ID: {generateQrId(qrCode)}</Text>
+              <Text className="font-semibold text-green-900" style={{ fontSize: scale(14) }}>QR Code Scanned</Text>
+              <Text className="text-green-600" style={{ fontSize: scale(12) }}>ID: {generateQrId(qrCode)}</Text>
             </View>
-            <Ionicons name="checkmark-circle" size={24} color="#10B981" />
+            <Ionicons name="checkmark-circle" size={scale(24)} color="#10B981" />
           </View>
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-6 pt-6" showsVerticalScrollIndicator={false}>
+      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: scale(24), paddingTop: scale(24) }} showsVerticalScrollIndicator={false}>
         {/* Item Name */}
-        <View className="mb-6">
-          <Text className="text-lg font-semibold text-gray-900 mb-3">Item Name *</Text>
+        <View style={{ marginBottom: scale(24) }}>
+          <Text className="font-semibold text-gray-900" style={{ fontSize: scale(16), marginBottom: scale(12) }}>Item Name *</Text>
           <TextInput
             value={itemName}
             onChangeText={setItemName}
             placeholder="e.g., iPhone 15, Black Wallet, House Keys"
             placeholderTextColor="#9CA3AF"
-            className="bg-white border border-gray-200 rounded-2xl px-4 py-4 text-gray-900"
+            className="bg-white border border-gray-200 rounded-2xl text-gray-900"
+            style={{ paddingHorizontal: scale(16), paddingVertical: scale(14), fontSize: scale(14) }}
             maxLength={50}
           />
         </View>
 
         {/* Item Description */}
-        <View className="mb-6">
-          <Text className="text-lg font-semibold text-gray-900 mb-3">Description *</Text>
+        <View style={{ marginBottom: scale(24) }}>
+          <Text className="font-semibold text-gray-900" style={{ fontSize: scale(16), marginBottom: scale(12) }}>Description *</Text>
           <TextInput
             value={itemDescription}
             onChangeText={setItemDescription}
             placeholder="Detailed description to help identify your item"
             placeholderTextColor="#9CA3AF"
-            className="bg-white border border-gray-200 rounded-2xl px-4 py-4 text-gray-900"
+            className="bg-white border border-gray-200 rounded-2xl text-gray-900"
+            style={{ paddingHorizontal: scale(16), paddingVertical: scale(14), fontSize: scale(14), textAlignVertical: 'top', minHeight: scale(110) }}
             multiline
             numberOfLines={3}
             maxLength={200}
-            style={{ textAlignVertical: 'top' }}
           />
-          <Text className="text-xs text-gray-400 mt-2">
-            {itemDescription.length}/200 characters
-          </Text>
+          <Text className="text-gray-400" style={{ fontSize: scale(10), marginTop: scale(6) }}>{itemDescription.length}/200 characters</Text>
         </View>
 
         {/* Category */}
-        <View className="mb-6">
-          <Text className="text-lg font-semibold text-gray-900 mb-3">Category</Text>
+        <View style={{ marginBottom: scale(24) }}>
+          <Text className="font-semibold text-gray-900" style={{ fontSize: scale(16), marginBottom: scale(12) }}>Category</Text>
           <View className="flex-row flex-wrap">
             {categories.map((cat) => (
               <CategoryButton key={cat} cat={cat} />
@@ -209,55 +241,67 @@ export default function RegisterItemScreen() {
         </View>
 
         {/* Owner Notes */}
-        <View className="mb-8">
-          <Text className="text-lg font-semibold text-gray-900 mb-3">
-            Additional Notes (Optional)
-          </Text>
+        <View style={{ marginBottom: scale(32) }}>
+          <Text className="font-semibold text-gray-900" style={{ fontSize: scale(16), marginBottom: scale(12) }}>Additional Notes (Optional)</Text>
           <TextInput
             value={ownerNotes}
             onChangeText={setOwnerNotes}
             placeholder="Any special instructions for someone who finds this item"
             placeholderTextColor="#9CA3AF"
-            className="bg-white border border-gray-200 rounded-2xl px-4 py-4 text-gray-900"
+            className="bg-white border border-gray-200 rounded-2xl text-gray-900"
+            style={{ paddingHorizontal: scale(16), paddingVertical: scale(14), fontSize: scale(14), textAlignVertical: 'top', minHeight: scale(90) }}
             multiline
             numberOfLines={2}
             maxLength={150}
-            style={{ textAlignVertical: 'top' }}
           />
         </View>
 
+        {/* Images */}
+        <View style={{ marginBottom: scale(32) }}>
+          <Text className="font-semibold text-gray-900" style={{ fontSize: scale(16), marginBottom: scale(12) }}>Photos (Optional)</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: scale(4) }}>
+            <View className="flex-row items-center">
+              {images.map((img, idx) => (
+                <View key={idx} className="relative" style={{ marginRight: scale(12) }}>
+                  <Image source={{ uri: img }} style={{ width: scale(104), height: scale(104), borderRadius: scale(16) }} />
+                  <TouchableOpacity onPress={() => setImages(prev => prev.filter((_, i) => i !== idx))} className="bg-black/60 rounded-full items-center justify-center" style={{ position: 'absolute', top: -scale(8), right: -scale(8), width: scale(24), height: scale(24) }}>
+                    <Ionicons name="close" size={scale(14)} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              {images.length < 6 && (
+                <TouchableOpacity onPress={pickFromGallery} className="border-2 border-dashed border-gray-300 items-center justify-center bg-white" style={{ width: scale(104), height: scale(104), marginRight: scale(12), borderRadius: scale(16) }}>
+                  <Ionicons name="image-outline" size={scale(24)} color="#9CA3AF" />
+                  <Text className="text-gray-500" style={{ fontSize: scale(10), marginTop: scale(4) }}>Gallery</Text>
+                </TouchableOpacity>
+              )}
+              {images.length < 6 && (
+                <TouchableOpacity onPress={takePhoto} className="border-2 border-dashed border-gray-300 items-center justify-center bg-white" style={{ width: scale(104), height: scale(104), borderRadius: scale(16) }}>
+                  <Ionicons name="camera-outline" size={scale(24)} color="#9CA3AF" />
+                  <Text className="text-gray-500" style={{ fontSize: scale(10), marginTop: scale(4) }}>Camera</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </ScrollView>
+          <Text className="text-gray-400" style={{ fontSize: scale(10), marginTop: scale(6) }}>Add up to 6 photos (stored inline for now)</Text>
+        </View>
+
         {/* Info Card */}
-        <View className="bg-blue-50 border border-blue-200 rounded-2xl p-6 mb-8">
-          <View className="flex-row items-center mb-3">
-            <Ionicons name="information-circle" size={24} color="#3B82F6" />
-            <Text className="text-lg font-bold text-blue-900 ml-2">How Fyndo Protection Works</Text>
+        <View className="bg-blue-50 border border-blue-200 rounded-2xl" style={{ padding: scale(20), marginBottom: scale(32) }}>
+          <View className="flex-row items-center" style={{ marginBottom: scale(12) }}>
+            <Ionicons name="information-circle" size={scale(24)} color="#3B82F6" />
+            <Text className="font-bold text-blue-900" style={{ fontSize: scale(16), marginLeft: scale(8) }}>How Fyndo Protection Works</Text>
           </View>
-          <Text className="text-blue-700 leading-relaxed">
-            By registering this item, you're creating a digital safety net. Attach the QR sticker to your item. 
-            If you lose it, anyone who finds it can scan the code and contact you directly through Fyndo - 
-            your personal information stays private!
+          <Text className="text-blue-700" style={{ fontSize: scale(12), lineHeight: scale(18) }}>
+            By registering this item, you're creating a digital safety net. Attach the QR sticker to your item. If you lose it, anyone who finds it can scan the code and contact you directly through Fyndo - your personal information stays private!
           </Text>
         </View>
       </ScrollView>
 
       {/* Register Button */}
-      <View className="bg-white px-6 py-4 border-t border-gray-100">
-        <TouchableOpacity
-          onPress={handleRegister}
-          disabled={isLoading || !itemName.trim() || !itemDescription.trim()}
-          className={`py-4 rounded-2xl ${
-            isLoading || !itemName.trim() || !itemDescription.trim()
-              ? 'bg-gray-300'
-              : 'bg-orange-500'
-          }`}
-        >
-          <Text className={`text-center font-bold text-lg ${
-            isLoading || !itemName.trim() || !itemDescription.trim()
-              ? 'text-gray-500'
-              : 'text-white'
-          }`}>
-            {isLoading ? 'Registering...' : 'Register Item'}
-          </Text>
+      <View className="bg-white border-t border-gray-100" style={{ paddingHorizontal: scale(24), paddingVertical: scale(16) }}>
+        <TouchableOpacity onPress={handleRegister} disabled={isLoading || !itemName.trim() || !itemDescription.trim()} className={`rounded-2xl ${isLoading || !itemName.trim() || !itemDescription.trim() ? 'bg-gray-300' : 'bg-orange-500'}`} style={{ paddingVertical: scale(16) }}>
+          <Text className={`text-center font-bold ${isLoading || !itemName.trim() || !itemDescription.trim() ? 'text-gray-500' : 'text-white'}`} style={{ fontSize: scale(16) }}>{isLoading ? 'Registering...' : 'Register Item'}</Text>
         </TouchableOpacity>
       </View>
       <AlertComponent />

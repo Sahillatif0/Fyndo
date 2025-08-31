@@ -29,7 +29,7 @@ export const addDemoData = () => {
       ownerNotes: 'Work laptop - very important! Reward offered.',
       isLost: true,
       lostDate: new Date(Date.now() - 86400000 * 2), // 2 days ago
-      lostLocation: 'Downtown Coffee Shop, 5th Street',
+  // lostLocation removed
       images: [],
       createdAt: new Date(Date.now() - 86400000 * 10), // 10 days ago
       updatedAt: new Date(Date.now() - 86400000 * 2),
@@ -59,7 +59,7 @@ export const addDemoData = () => {
       ownerNotes: 'Apartment keys - please contact ASAP if found!',
       isLost: true,
       lostDate: new Date(Date.now() - 86400000 * 1), // 1 day ago
-      lostLocation: 'Central Park, near the playground',
+  // lostLocation removed
       images: [],
       createdAt: new Date(Date.now() - 86400000 * 3), // 3 days ago
       updatedAt: new Date(Date.now() - 86400000 * 1),

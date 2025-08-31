@@ -12,7 +12,7 @@ export interface RegisteredSticker {
   ownerNotes?: string;
   isLost: boolean;
   lostDate?: Date;
-  lostLocation?: string;
+  // lostLocation removed
   images: string[];
   createdAt: Date;
   updatedAt: Date;
@@ -55,7 +55,7 @@ interface StickersState {
   setStickers: (stickers: RegisteredSticker[]) => void;
   addSticker: (sticker: RegisteredSticker) => void;
   updateSticker: (id: string, updates: Partial<RegisteredSticker>) => void;
-  markAsLost: (id: string, lostDate: Date, lostLocation: string) => void;
+  markAsLost: (id: string, lostDate: Date) => void;
   markAsFound: (id: string) => void;
   deleteSticker: (id: string) => void;
   setLoading: (loading: boolean) => void;
@@ -103,11 +103,11 @@ export const useStickersStore = create<StickersState>((set, get) => ({
         sticker.id === id ? { ...sticker, ...updates, updatedAt: new Date() } : sticker
       ),
     })),
-  markAsLost: (id, lostDate, lostLocation) =>
+  markAsLost: (id, lostDate) =>
     set((state) => ({
       stickers: state.stickers.map((sticker) =>
         sticker.id === id 
-          ? { ...sticker, isLost: true, lostDate, lostLocation, updatedAt: new Date() }
+          ? { ...sticker, isLost: true, lostDate, updatedAt: new Date() }
           : sticker
       ),
     })),
@@ -115,7 +115,7 @@ export const useStickersStore = create<StickersState>((set, get) => ({
     set((state) => ({
       stickers: state.stickers.map((sticker) =>
         sticker.id === id 
-          ? { ...sticker, isLost: false, lostDate: undefined, lostLocation: undefined, updatedAt: new Date() }
+          ? { ...sticker, isLost: false, lostDate: undefined, updatedAt: new Date() }
           : sticker
       ),
     })),
