@@ -7,11 +7,14 @@ import HomeScreen from '../screens/HomeScreen';
 import MyStickersScreen from '../screens/MyStickersScreen';
 import ScanScreen from '../screens/ScanScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import ChatsListScreen from '../screens/ChatsListScreen';
+import { useChatUIStore } from '../store';
 
 const Tab = createBottomTabNavigator<TabParamList>();
 
 export function TabNavigator() {
   const insets = useSafeAreaInsets();
+  const { totalUnread } = useChatUIStore();
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -24,6 +27,8 @@ export function TabNavigator() {
             iconName = focused ? 'pricetag' : 'pricetag-outline';
           } else if (route.name === 'Scan') {
             iconName = focused ? 'qr-code' : 'qr-code-outline';
+          } else if (route.name === 'Chats') {
+            iconName = focused ? 'chatbubbles' : 'chatbubbles-outline';
           } else if (route.name === 'Profile') {
             iconName = focused ? 'person' : 'person-outline';
           } else {
@@ -79,6 +84,11 @@ export function TabNavigator() {
         name="Scan" 
         component={ScanScreen}
         options={{ title: 'Scan QR' }}
+      />
+      <Tab.Screen
+        name="Chats"
+        component={ChatsListScreen}
+  options={{ title: 'Chats', tabBarBadge: totalUnread > 0 ? (totalUnread > 99 ? '99+' : totalUnread) : undefined }}
       />
       <Tab.Screen 
         name="Profile" 

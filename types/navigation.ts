@@ -7,13 +7,14 @@ export type TabParamList = {
   'My Items': undefined;
   Scan: undefined;
   Profile: undefined;
+  Chats?: undefined;
 };
 
 export type RootStackParamList = {
   Auth: undefined;
   CompleteProfile: undefined;
   Main: NavigatorScreenParams<TabParamList>;
-  Chat: { itemName: string; ownerName: string; qrId: string };
+  Chat: { itemName: string; ownerName: string; qrId: string; ownerUid: string };
   RegisterItem: { qrCode: string };
   ItemDetail: { stickerId: string };
 };

@@ -82,6 +82,13 @@ interface ScanState {
   clearScanData: () => void;
 }
 
+interface ChatUIState {
+  activeChatRoomId: string | null;
+  setActiveChatRoomId: (id: string | null) => void;
+  totalUnread: number;
+  setTotalUnread: (n: number) => void;
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   userProfile: null,
@@ -150,4 +157,11 @@ export const useScanStore = create<ScanState>((set) => ({
   setItemInfo: (itemInfo) => set({ itemInfo }),
   setIsScanning: (isScanning) => set({ isScanning }),
   clearScanData: () => set({ scannedQR: null, ownerInfo: null, itemInfo: null }),
+}));
+
+export const useChatUIStore = create<ChatUIState>((set) => ({
+  activeChatRoomId: null,
+  setActiveChatRoomId: (activeChatRoomId) => set({ activeChatRoomId }),
+  totalUnread: 0,
+  setTotalUnread: (totalUnread) => set({ totalUnread }),
 }));

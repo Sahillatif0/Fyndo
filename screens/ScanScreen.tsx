@@ -4,8 +4,10 @@ import { CameraView, Camera } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { RootStackParamList } from '../types/navigation';
-import { useScanStore, useStickersStore } from '../store';
+import { useScanStore, useStickersStore, useAuthStore, RegisteredSticker, UserProfile } from '../store';
 import { useCustomAlert } from '../components/CustomAlert';
+import { db } from '../config/firebase';
+import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 
 type ScanScreenNavigationProp = any; // Simplify for now; can refine with union of stack + tab
 
@@ -26,7 +28,62 @@ export default function ScanScreen() {
   const navigation = useNavigation<ScanScreenNavigationProp>();
   const { setScannedQR, setItemInfo, setOwnerInfo } = useScanStore();
   const { stickers } = useStickersStore();
+  const { user, userProfile } = useAuthStore();
   const { showAlert, AlertComponent } = useCustomAlert();
+  const [lookupState, setLookupState] = useState<'idle' | 'searching' | 'found' | 'not-found' | 'error'>('idle');
+
+  // Helper: remote lookup by qrCode
+  const lookupItemInFirestore = async (qrValue: string): Promise<{ item: RegisteredSticker | null; owner: UserProfile | null; ownerUid?: string; raw?: any; } > => {
+    try {
+      // Items are stored in 'items' collection with field qrCode (per RegisterItemScreen)
+      const q = query(collection(db, 'items'), where('qrCode', '==', qrValue));
+      const snap = await getDocs(q);
+      console.log('Firestore lookup result:', snap);
+      if (snap.empty) return { item: null, owner: null };
+      const d = snap.docs[0];
+      const data: any = d.data();
+      const item: RegisteredSticker = {
+        id: d.id,
+        qrCode: data.qrCode || qrValue,
+        qrId: data.qrId || '',
+        itemName: data.itemName || '',
+        itemDescription: data.itemDescription || '',
+        category: data.category || 'Other',
+        ownerName: data.ownerName || '',
+        ownerNotes: data.ownerNotes || '',
+        isLost: !!data.isLost,
+        lostDate: data.lostDate?.toDate ? data.lostDate.toDate() : data.lostDate || undefined,
+        images: Array.isArray(data.images) ? data.images : [],
+        createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : (data.createdAt || new Date()),
+        updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate() : (data.updatedAt || new Date()),
+      };
+      // Owner profile fetch
+      let owner: UserProfile | null = null;
+      if (data.uid) {
+        try {
+          const us = await getDoc(doc(db, 'users', data.uid));
+          if (us.exists()) {
+            const udata: any = us.data();
+            owner = {
+              uid: data.uid,
+              email: udata.email || '',
+              displayName: udata.displayName,
+              phoneNumber: udata.phoneNumber,
+              preferredContact: udata.preferredContact || 'email',
+              photoURL: udata.photoURL || udata.photoData,
+              createdAt: udata.createdAt?.toDate ? udata.createdAt.toDate() : new Date(),
+            };
+          }
+        } catch (e) {
+          // ignore owner fetch error
+        }
+      }
+  return { item, owner, ownerUid: data.uid };
+    } catch (e) {
+      console.warn('Remote lookup failed', e);
+      return { item: null, owner: null, raw: e };
+    }
+  };
 
   useEffect(() => {
     const getBarCodeScannerPermissions = async () => {
@@ -71,77 +128,116 @@ export default function ScanScreen() {
     }, 200);
   }, []);
 
-  const handleBarCodeScanned = ({ data }: { data: string }) => {
+  const handleBarCodeScanned = async ({ data }: { data: string }) => {
     setScanned(true);
     setScannedQR(data);
+    setLookupState('searching');
 
-    // Check if this QR code is registered in our system
-    const foundSticker = stickers.find(sticker => sticker.qrCode === data);
-    
-  if (foundSticker) {
-      // Found a registered item!
-      setItemInfo(foundSticker);
-      
+    // First: local cache
+    const local = stickers.find(s => s.qrCode === data);
+    if (local) {
+      setItemInfo(local);
+      setLookupState('found');
+      const isOwner = !!user && stickers.some(s => s.qrCode === data); // current user owns since we found in their list
       showAlert(
-        foundSticker.isLost ? '🎉 Found Lost Item!' : '📱 Item Found',
-        foundSticker.isLost 
-          ? `You found "${foundSticker.itemName}"! The owner is looking for this item.`
-          : `This is "${foundSticker.itemName}" and it's registered in Fyndo.`,
+        local.isLost ? '🎉 Found Lost Item!' : '📱 Item Found',
+        local.isLost
+          ? `You found "${local.itemName}"! The owner is looking for this item.`
+          : `This is "${local.itemName}" and it's registered in Fyndo.`,
         [
-          {
+          !isOwner && {
             text: 'Contact Owner',
             onPress: () => {
-              // Navigate to contact owner screen
               navigation.navigate('Chat', {
-                itemName: foundSticker.itemName,
-                ownerName: foundSticker.ownerName,
-                qrId: foundSticker.qrId
+                itemName: local.itemName,
+                ownerName: local.ownerName,
+                qrId: local.qrId,
+                ownerUid: owner?.uid || 'unknown'
               });
               resetScanner();
             },
+          },
+          isOwner && {
+            text: 'View Item',
+            onPress: () => {
+              navigation.navigate('ItemDetail', { id: local.id });
+              resetScanner();
+            }
           },
           {
             text: 'Scan Again',
             onPress: () => resetScanner(),
           },
+        ].filter(Boolean) as any
+      );
+      return;
+    }
+
+    // Remote lookup
+    const { item, owner, ownerUid } = await lookupItemInFirestore(data);
+    if (item) {
+      setItemInfo(item);
+      if (owner) setOwnerInfo(owner);
+      setLookupState('found');
+      const isOwner = !!user && ownerUid === user.uid;
+      showAlert(
+        item.isLost ? '🎉 Found Lost Item!' : '📱 Item Found',
+        item.isLost
+          ? `You found "${item.itemName}"! The owner is looking for this item.`
+          : `This is "${item.itemName}" and it's registered in Fyndo.`,
+        [
+          !isOwner && {
+            text: 'Contact Owner',
+            onPress: () => {
+              navigation.navigate('Chat', {
+                itemName: item.itemName,
+                ownerName: owner?.displayName || item.ownerName,
+                qrId: item.qrId,
+                ownerUid: ownerUid || owner?.uid || 'unknown'
+              });
+              resetScanner();
+            },
+          },
+          isOwner && {
+            text: 'Add To My Items', // Because local cache missed it (maybe just logged in elsewhere earlier)
+            onPress: () => {
+              navigation.navigate('My Items');
+              resetScanner();
+            }
+          },
+          {
+            text: 'Scan Again',
+            onPress: () => resetScanner(),
+          },
+        ].filter(Boolean) as any
+      );
+      return;
+    }
+
+    setLookupState('not-found');
+    // Not found anywhere: decide if it looks like a Fyndo sticker
+    const isFyndoSticker = data.includes('FYNDO-') || data.includes('fyndo.app') || data.length >= 8;
+    if (isFyndoSticker) {
+      showAlert(
+        '🏷️ Register Your Item',
+        'This sticker is not yet registered. Register it now to enable recovery if lost.',
+        [
+          {
+            text: 'Register My Item',
+            onPress: () => {
+              navigation.navigate('RegisterItem', { qrCode: data });
+              resetScanner();
+            },
+          },
+          { text: 'Scan Again', onPress: () => resetScanner() },
         ]
       );
-  } else {
-      // QR code not found in system - check if it's a Fyndo sticker
-      const isFyndoSticker = data.includes('FYNDO-') || data.includes('fyndo.app') || data.length >= 8;
-      
-  if (isFyndoSticker) {
-        // This looks like a Fyndo sticker that needs registration
-        showAlert(
-          '🏷️ Register Your Item',
-          'This is an unregistered Fyndo sticker. Register your item to protect it from getting lost.',
-          [
-            {
-              text: 'Register My Item',
-              onPress: () => {
-                navigation.navigate('RegisterItem', { qrCode: data });
-                resetScanner();
-              },
-            },
-            {
-              text: 'Cancel',
-              onPress: () => resetScanner(),
-            },
-          ]
-        );
-      } else {
-        // Not a Fyndo sticker
-        showAlert(
-          'Not a Fyndo Sticker',
-          'This QR code is not from Fyndo. Please scan a Fyndo QR sticker to register your items.',
-          [
-            {
-              text: 'Scan Again',
-              onPress: () => resetScanner(),
-            },
-          ]
-        );
-      }
+    } else {
+      showAlert(
+        'Not a Fyndo Sticker',
+        'This QR code does not match a registered Fyndo sticker.',
+        [ { text: 'Scan Again', onPress: () => resetScanner() } ]
+      );
     }
   };
 
@@ -334,7 +430,10 @@ export default function ScanScreen() {
             </View>
             <Text className="text-xl font-bold text-gray-900 mb-2">QR Code Scanned!</Text>
             <Text className="text-gray-500 text-center mb-6">
-              Checking if this item is registered...
+              {lookupState === 'searching' && 'Checking if this item is registered...'}
+              {lookupState === 'not-found' && 'Not registered yet.'}
+              {lookupState === 'error' && 'Lookup failed. You can try again.'}
+              {lookupState === 'found' && 'Item registered.'}
             </Text>
             <TouchableOpacity 
               className="bg-orange-500 px-6 py-3 rounded-xl"

@@ -95,7 +95,7 @@ export default function HomeScreen() {
           {[{
             count: safeItems.length, color: 'green', label: 'Items Safe', icon: 'shield-checkmark'
           }, { count: lostItems.length, color: 'red', label: 'Items Lost', icon: 'alert-circle' }, { count: stickers.length, color: 'orange', label: 'Total Items', icon: 'pricetag' }].map(card => (
-            <View key={card.label} className={`flex-1 rounded-2xl border shadow-sm bg-${card.color}-50 border-${card.color}-100`} style={{ padding: scale(16) }}>
+            <View key={card.label} className={`flex-1 rounded-2xl border shadow-sm bg-${card.color}-50 border-${card.color}-200`} style={{ padding: scale(16) }}>
               <View className="flex-row items-center justify-between" style={{ marginBottom: scale(8) }}>
                 <Text className={`font-bold text-${card.color}-600`} style={{ fontSize: scale(20) }}>{card.count}</Text>
                 <View className={`rounded-full items-center justify-center bg-${card.color}-100`} style={{ width: scale(32), height: scale(32) }}>
