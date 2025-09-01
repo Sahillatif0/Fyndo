@@ -9,7 +9,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  Keyboard
+  Keyboard,
+  Linking
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -76,10 +77,12 @@ export default function ChatScreen() {
   const [localPending, setLocalPending] = useState<Array<{ id: string; text: string; createdAt: Date }>>([]);
   const [inputHeight, setInputHeight] = useState(56); // dynamic message input height (raised baseline)
   const [kbHeight, setKbHeight] = useState(0); // fallback keyboard height for older Android devices
+  const [ownerPhone, setOwnerPhone] = useState<string | null>(null);
   // Provide extra lift only for older Android versions where KAV is unreliable
   const needsExtraLift = Platform.OS === 'android' && (typeof Platform.Version === 'number' ? Platform.Version < 30 : true);
   const EXTRA_KB_OFFSET = needsExtraLift ? 28 : 4;
   const sharedSecretRef = useRef<Uint8Array | null>(null);
+  const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { setActiveChatRoomId } = useChatUIStore();
   const insets = useSafeAreaInsets();
 
@@ -104,6 +107,20 @@ export default function ChatScreen() {
     (async () => { try { await updateDoc(doc(db, 'chats', roomId), { [`lastRead.${user.uid}`]: serverTimestamp() }); } catch {} })();
     return () => setActiveChatRoomId(null);
   }, [user?.uid, ownerUid]);
+
+  // Fetch owner phone once
+  useEffect(() => {
+    if (!ownerUid) return;
+    (async () => {
+      try {
+        const snap = await getDoc(doc(db, 'users', ownerUid));
+        if (snap.exists()) {
+          const data: any = snap.data();
+            setOwnerPhone(data.phoneNumber || data.phone || null);
+        }
+      } catch (e) { console.warn('[chat] owner phone fetch failed', e); }
+    })();
+  }, [ownerUid]);
 
   // Listen to room metadata (messageCount etc.)
   useEffect(() => {
@@ -146,7 +163,7 @@ export default function ChatScreen() {
           }
         });
         // Fallback timeout (5s) -> insecure fallback if still not ready
-        setTimeout(() => {
+  fallbackTimerRef.current = setTimeout(() => {
           if (!sharedSecretRef.current && !cancelled) {
             console.warn('[chat] peer key still absent after timeout; using insecure fallback');
             try {
@@ -162,8 +179,8 @@ export default function ChatScreen() {
               console.warn('[chat] fallback secret creation failed', e);
             }
           }
-        }, 5000);
-        return () => { unsubPeer(); };
+  }, 5000);
+  return () => { unsubPeer(); if (fallbackTimerRef.current) { clearTimeout(fallbackTimerRef.current); fallbackTimerRef.current = null; } };
       } catch (e) {
         console.warn('shared secret error', e);
       }
@@ -200,8 +217,13 @@ export default function ChatScreen() {
         plain = 'Message deleted';
       } else {
       if (data.ciphertext && data.nonce && sharedSecretRef.current) {
-        const dec = decryptMessage(data.nonce, data.ciphertext, sharedSecretRef.current);
-        plain = dec || '[Decryption Failed]';
+        try {
+          const dec = decryptMessage(data.nonce, data.ciphertext, sharedSecretRef.current);
+          plain = dec || '[Decryption Failed]';
+        } catch (e) {
+          console.warn('[chat] decrypt error', e);
+          plain = '[Decryption Error]';
+        }
       } else if (data.ciphertext && data.nonce && !sharedSecretRef.current) {
         plain = '[Encrypted]';
       } else if (data.plainText) {
@@ -450,12 +472,33 @@ export default function ChatScreen() {
             <Text className="text-sm text-gray-500">Found: {itemName}</Text>
           </View>
 
-          <TouchableOpacity className="w-10 h-10 rounded-full bg-green-100 items-center justify-center ml-2">
+          <TouchableOpacity
+            className="w-10 h-10 rounded-full bg-green-100 items-center justify-center ml-2"
+            onPress={() => {
+              if (!ownerPhone) { push({ type: 'info', text: 'No phone number' }); return; }
+              const cleaned = ownerPhone.replace(/[^+\d]/g, '');
+              const telUrl = `tel:${cleaned}`;
+              Linking.openURL(telUrl).catch(() => push({ type: 'error', text: 'Dialer unavailable' }));
+            }}
+          >
             <Ionicons name="call" size={20} color="#10B981" />
           </TouchableOpacity>
-          
-          <TouchableOpacity className="w-10 h-10 rounded-full bg-blue-100 items-center justify-center ml-2">
-            <Ionicons name="videocam" size={20} color="#3B82F6" />
+
+          <TouchableOpacity
+            className="w-10 h-10 rounded-full bg-green-50 items-center justify-center ml-2"
+            onPress={async () => {
+              if (!ownerPhone) { push({ type: 'info', text: 'No WhatsApp number' }); return; }
+              const digits = ownerPhone.replace(/[^\d]/g, ''); // remove plus for wa deep link
+              if (!digits) { push({ type: 'info', text: 'Invalid number' }); return; }
+              const waDeep = `whatsapp://send?phone=${digits}`;
+              const waWeb = `https://wa.me/${digits}`;
+              try {
+                const can = await Linking.canOpenURL(waDeep);
+                if (can) await Linking.openURL(waDeep); else await Linking.openURL(waWeb);
+              } catch (e) { push({ type: 'error', text: 'Cannot open WhatsApp' }); }
+            }}
+          >
+            <Ionicons name="logo-whatsapp" size={20} color="#059669" />
           </TouchableOpacity>
         </View>
       </View>

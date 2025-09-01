@@ -54,6 +54,7 @@ export default function HomeScreen() {
     <TouchableOpacity 
       className="bg-white rounded-2xl mr-4 shadow-sm border border-gray-100"
       activeOpacity={0.7}
+      onPress={() => { (navigation as any).navigate('ItemDetail', { stickerId: item.id }); }}
       style={{ padding: scale(16), width: isSmallPhone ? scale(180) : scale(208) }}
     >
       <View className="flex-row items-center mb-4">

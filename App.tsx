@@ -24,6 +24,7 @@ import './utils/authPersistence'; // Initialize auth persistence
 import './global.css';
 import { useToasts } from './components/Toast';
 import { getOrCreateKeyPair } from './utils/chatKeys';
+import { initOfflineQueue } from './utils/offlineQueue';
 
 const RootStack = createStackNavigator<RootStackParamList>();
 
@@ -37,6 +38,8 @@ export default function App() {
   const notifDedupeRef = useRef<Record<string, string>>({});
 
   useEffect(() => {
+  // Offline queue init
+  initOfflineQueue().catch(e => console.warn('offline queue init failed', e));
   configureAndroidChannel();
   let removeNotif: (() => void) | null = null;
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
@@ -177,16 +180,14 @@ export default function App() {
       <NavigationContainer>
         <RootStack.Navigator
           screenOptions={{ headerShown: false }}
-          // Changing key forces a stack reset when auth/profile status changes
-          key={`nav-${!!user}-${!!userProfile}`}
+          // Use a more stable key to prevent unnecessary re-renders
+          key={user ? (userProfile ? 'authenticated' : 'profile-incomplete') : 'unauthenticated'}
         >
-          {!user && (
+          {!user ? (
             <RootStack.Screen name="Auth" component={AuthScreen} />
-          )}
-          {user && !userProfile && (
+          ) : !userProfile ? (
             <RootStack.Screen name="CompleteProfile" component={CompleteProfileScreen} />
-          )}
-          {user && userProfile && (
+          ) : (
             <>
               <RootStack.Screen name="Main" component={AppNavigator} />
               <RootStack.Screen name="Chat" component={ChatScreen} />
@@ -196,7 +197,7 @@ export default function App() {
           )}
         </RootStack.Navigator>
         <StatusBar style="auto" />
-  <ToastHost />
+        <ToastHost />
       </NavigationContainer>
     </SafeAreaProvider>
   );
