@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, Image, ActivityIndicator, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as ImageManipulator from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../store';
 import { auth, db } from '../config/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { useCustomAlert } from '../components/CustomAlert';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function CompleteProfileScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const { user, setUserProfile } = useAuthStore();
   const { showAlert, AlertComponent } = useCustomAlert();
   const [displayName, setDisplayName] = useState('');
@@ -19,23 +20,25 @@ export default function CompleteProfileScreen({ navigation }: any) {
   const [imageBase64, setImageBase64] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
+  const [kbHeight, setKbHeight] = useState(0);
+  const needsExtraLift = Platform.OS === 'android' && (typeof Platform.Version === 'number' ? Platform.Version <= 30 : true);
+
+  useEffect(() => {
+    if (!needsExtraLift) return;
+    const showSub = Keyboard.addListener('keyboardDidShow', e => setKbHeight(e.endCoordinates?.height || 0));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKbHeight(0));
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, [needsExtraLift]);
 
   const processImage = async (uri: string, base64?: string, mimeType?: string) => {
+    setIsProcessingImage(true);
     try {
-      setIsProcessingImage(true);
-      // Resize to max 256x256 to keep Firestore doc small
-      const manip = await ImageManipulator.manipulateAsync(
-        uri,
-        [{ resize: { width: 256 } }],
-        { format: ImageManipulator.SaveFormat.JPEG, compress: 0.7, base64: true }
-      );
-      setImageUri(manip.uri);
-      setImageBase64(`data:${mimeType || 'image/jpeg'};base64,${manip.base64}`);
-    } catch (e) {
-      console.warn('Image process error', e);
       if (base64) {
         setImageUri(uri);
         setImageBase64(`data:${mimeType || 'image/jpeg'};base64,${base64}`);
+      } else {
+        setImageUri(uri);
+        setImageBase64(null);
       }
     } finally {
       setIsProcessingImage(false);
@@ -143,6 +146,7 @@ export default function CompleteProfileScreen({ navigation }: any) {
   };
 
   return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? (insets.top || 0) + 12 : 0}>
     <View className="flex-1 bg-white px-6 pt-16">
       <Text className="text-3xl font-bold text-gray-900 mb-2">Complete Profile</Text>
       <Text className="text-gray-500 mb-8">Add your details so others can contact you when items are found.</Text>
@@ -215,7 +219,12 @@ export default function CompleteProfileScreen({ navigation }: any) {
         )}
       </TouchableOpacity>
 
+      {/* Legacy Android spacer */}
+  {needsExtraLift && kbHeight > 0 && (
+        <View style={{ height: Math.max(0, kbHeight - (insets.bottom || 0)) }} />
+      )}
       <AlertComponent />
     </View>
+    </KeyboardAvoidingView>
   );
 }

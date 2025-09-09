@@ -1,7 +1,8 @@
 import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import { getAuth, Auth, initializeAuth } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, enableNetwork, disableNetwork } from 'firebase/firestore';
+import NetInfo from '@react-native-community/netinfo';
 import { debugEnvVars, validateFirebaseConfig } from '../utils/envDebug';
 
 // Debug environment variables in development
@@ -113,7 +114,26 @@ try {
 }
 export { auth, firebaseConfig };
 
-// Initialize Firestore
+// Initialize Firestore with RN-friendly transport options
+try {
+  // Avoid double-initialization; initializeFirestore returns existing if already set
+  initializeFirestore(app, {
+    // RN often needs long polling; auto-detect prefers WebChannel but falls back as needed
+    experimentalAutoDetectLongPolling: true as any,
+    // Disable fetch streams on RN to avoid undici/fetch stream quirks
+    useFetchStreams: false as any,
+  } as any);
+} catch {}
+
 export const db = getFirestore(app);
+
+// Keep Firestore network state in sync with device connectivity to prevent 'client is offline'
+try {
+  NetInfo.addEventListener(state => {
+    const online = !!state.isConnected && !!state.isInternetReachable;
+    if (online) enableNetwork(db).catch(() => {});
+    else disableNetwork(db).catch(() => {});
+  });
+} catch {}
 
 export default app;

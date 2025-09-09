@@ -1,6 +1,7 @@
 {
   "expo": {
-    "name": "Fyndo",
+  "name": "Fyndo",
+  "scheme": "fyndo",
     "slug": "fyndo",
     "version": "1.0.0",
     "web": {
@@ -10,7 +11,9 @@
       "tsconfigPaths": true
     },
     "plugins": [
-      "expo-notifications"
+      "expo-notifications",
+      "expo-camera",
+      "@react-native-google-signin/google-signin"
     ],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -30,6 +33,14 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
+      },
+      "package": "com.sahillatif.fyndo",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.CAMERA"
+      ],
+      "runtimeVersion": {
+        "policy": "appVersion"
       }
     },
     "extra": {
@@ -37,6 +48,7 @@
         "projectId": "ce5fc7f0-830d-4656-9388-8034471054d5"
       }
     },
-    "owner": "sahillatif0"
+  "owner": "sahillatif0"
+    
   }
 }

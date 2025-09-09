@@ -14,9 +14,11 @@ export type RootStackParamList = {
   Auth: undefined;
   CompleteProfile: undefined;
   Main: NavigatorScreenParams<TabParamList>;
-  Chat: { itemName: string; ownerName: string; qrId: string; ownerUid: string };
+  Chat: { itemName: string; ownerName: string; qrId: string; ownerUid: string; itemId?: string; stickerId?: string };
   RegisterItem: { qrCode: string };
   ItemDetail: { stickerId: string };
+  ItemPublic: { itemId?: string; qrId?: string; ownerUid?: string; fromScan?: boolean };
+  GeneralChat: undefined;
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = StackScreenProps<

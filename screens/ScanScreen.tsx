@@ -31,6 +31,9 @@ export default function ScanScreen() {
   const { user, userProfile } = useAuthStore();
   const { showAlert, AlertComponent } = useCustomAlert();
   const [lookupState, setLookupState] = useState<'idle' | 'searching' | 'found' | 'not-found' | 'error'>('idle');
+  const [foundItem, setFoundItem] = useState<RegisteredSticker | null>(null);
+  const [foundOwner, setFoundOwner] = useState<UserProfile | null>(null);
+  const [foundIsOwner, setFoundIsOwner] = useState(false);
 
   // Helper: remote lookup by qrCode
   const lookupItemInFirestore = async (qrValue: string): Promise<{ item: RegisteredSticker | null; owner: UserProfile | null; ownerUid?: string; raw?: any; } > => {
@@ -138,38 +141,10 @@ export default function ScanScreen() {
     if (local) {
       setItemInfo(local);
       setLookupState('found');
+      setFoundItem(local);
       const isOwner = !!user && stickers.some(s => s.qrCode === data); // current user owns since we found in their list
-      showAlert(
-        local.isLost ? '🎉 Found Lost Item!' : '📱 Item Found',
-        local.isLost
-          ? `You found "${local.itemName}"! The owner is looking for this item.`
-          : `This is "${local.itemName}" and it's registered in Fyndo.`,
-        [
-          !isOwner && {
-            text: 'Contact Owner',
-            onPress: () => {
-              navigation.navigate('Chat', {
-                itemName: local.itemName,
-                ownerName: local.ownerName,
-                qrId: local.qrId,
-                ownerUid: owner?.uid || 'unknown'
-              });
-              resetScanner();
-            },
-          },
-          isOwner && {
-            text: 'View Item',
-            onPress: () => {
-              navigation.navigate('ItemDetail', { id: local.id });
-              resetScanner();
-            }
-          },
-          {
-            text: 'Scan Again',
-            onPress: () => resetScanner(),
-          },
-        ].filter(Boolean) as any
-      );
+      setFoundOwner(null);
+      setFoundIsOwner(isOwner);
       return;
     }
 
@@ -179,65 +154,19 @@ export default function ScanScreen() {
       setItemInfo(item);
       if (owner) setOwnerInfo(owner);
       setLookupState('found');
+      setFoundItem(item);
+      setFoundOwner(owner || null);
       const isOwner = !!user && ownerUid === user.uid;
-      showAlert(
-        item.isLost ? '🎉 Found Lost Item!' : '📱 Item Found',
-        item.isLost
-          ? `You found "${item.itemName}"! The owner is looking for this item.`
-          : `This is "${item.itemName}" and it's registered in Fyndo.`,
-        [
-          !isOwner && {
-            text: 'Contact Owner',
-            onPress: () => {
-              navigation.navigate('Chat', {
-                itemName: item.itemName,
-                ownerName: owner?.displayName || item.ownerName,
-                qrId: item.qrId,
-                ownerUid: ownerUid || owner?.uid || 'unknown'
-              });
-              resetScanner();
-            },
-          },
-          isOwner && {
-            text: 'Add To My Items', // Because local cache missed it (maybe just logged in elsewhere earlier)
-            onPress: () => {
-              navigation.navigate('My Items');
-              resetScanner();
-            }
-          },
-          {
-            text: 'Scan Again',
-            onPress: () => resetScanner(),
-          },
-        ].filter(Boolean) as any
-      );
+      setFoundIsOwner(isOwner);
       return;
     }
 
     setLookupState('not-found');
     // Not found anywhere: decide if it looks like a Fyndo sticker
     const isFyndoSticker = data.includes('FYNDO-') || data.includes('fyndo.app') || data.length >= 8;
-    if (isFyndoSticker) {
-      showAlert(
-        '🏷️ Register Your Item',
-        'This sticker is not yet registered. Register it now to enable recovery if lost.',
-        [
-          {
-            text: 'Register My Item',
-            onPress: () => {
-              navigation.navigate('RegisterItem', { qrCode: data });
-              resetScanner();
-            },
-          },
-          { text: 'Scan Again', onPress: () => resetScanner() },
-        ]
-      );
-    } else {
-      showAlert(
-        'Not a Fyndo Sticker',
-        'This QR code does not match a registered Fyndo sticker.',
-        [ { text: 'Scan Again', onPress: () => resetScanner() } ]
-      );
+    if (!isFyndoSticker) {
+      // treat as not found non-fyndo
+      setFoundItem(null);
     }
   };
 
@@ -423,24 +352,124 @@ export default function ScanScreen() {
       </View>
 
       {scanned && (
-        <View className="absolute inset-0 bg-black/50 items-center justify-center">
-          <View className="bg-white rounded-2xl p-8 mx-8 items-center">
-            <View className="w-16 h-16 bg-orange-100 rounded-full items-center justify-center mb-4">
-              <Ionicons name="qr-code" size={32} color="#F97316" />
+        <View className="absolute inset-0 bg-black/60 items-center justify-end">
+          <View className="w-full bg-white rounded-t-3xl px-6 pt-6 pb-10" style={{ maxHeight: '85%' }}>
+            <View className="items-center mb-5">
+              <View className="w-14 h-1.5 bg-gray-300 rounded-full mb-4" />
+              <Text className="text-lg font-bold text-gray-900">
+                {lookupState === 'searching' && 'Looking up item...'}
+                {lookupState === 'found' && (foundItem?.itemName || 'Item Found')}
+                {lookupState === 'not-found' && 'Unregistered Sticker'}
+                {lookupState === 'error' && 'Lookup Error'}
+              </Text>
+              <Text className="text-gray-500 text-center mt-2 text-sm px-2">
+                {lookupState === 'searching' && 'Checking Fyndo database for registration info.'}
+                {lookupState === 'found' && (foundItem?.isLost ? 'This item is marked lost. Please help return it.' : 'Registered item.')}
+                {lookupState === 'not-found' && 'This QR is not registered yet. You can register it now.'}
+                {lookupState === 'error' && 'There was a problem looking up this code.'}
+              </Text>
             </View>
-            <Text className="text-xl font-bold text-gray-900 mb-2">QR Code Scanned!</Text>
-            <Text className="text-gray-500 text-center mb-6">
-              {lookupState === 'searching' && 'Checking if this item is registered...'}
-              {lookupState === 'not-found' && 'Not registered yet.'}
-              {lookupState === 'error' && 'Lookup failed. You can try again.'}
-              {lookupState === 'found' && 'Item registered.'}
-            </Text>
-            <TouchableOpacity 
-              className="bg-orange-500 px-6 py-3 rounded-xl"
-              onPress={resetScanner}
-            >
-              <Text className="text-white font-semibold">Scan Another</Text>
-            </TouchableOpacity>
+
+            {lookupState === 'found' && foundItem && (
+              <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+                <View className="bg-gray-50 rounded-2xl p-4 mb-4 border border-gray-100">
+                  <View className="flex-row items-center mb-3">
+                    <View className={`px-3 py-1 rounded-full ${foundItem.isLost ? 'bg-red-100' : 'bg-green-100'}`}>
+                      <Text className={`text-xs font-semibold ${foundItem.isLost ? 'text-red-700' : 'text-green-700'}`}>{foundItem.isLost ? 'Lost' : 'Safe'}</Text>
+                    </View>
+                    <Text className="text-xs text-gray-400 ml-3">QR: {foundItem.qrId || '—'}</Text>
+                  </View>
+                  <Text className="text-sm font-semibold text-gray-700 mb-1">Description</Text>
+                  <Text className="text-gray-800 text-sm leading-5 mb-3">{foundItem.itemDescription || '—'}</Text>
+                  {foundItem.ownerNotes ? (
+                    <View className="mt-2">
+                      <Text className="text-sm font-semibold text-gray-700 mb-1">Owner Notes</Text>
+                      <Text className="text-gray-700 text-sm leading-5">{foundItem.ownerNotes}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              </ScrollView>
+            )}
+
+            {lookupState === 'not-found' && (
+              <View className="bg-orange-50 border border-orange-200 rounded-2xl p-4 mb-6">
+                <Text className="text-sm text-orange-700 leading-5">Register this sticker to protect your item and enable recovery if lost.</Text>
+              </View>
+            )}
+
+            {/* Actions */}
+            <View>
+              {lookupState === 'searching' && (
+                <TouchableOpacity disabled className="bg-gray-200 rounded-2xl py-4 items-center mb-3">
+                  <Text className="text-gray-500 font-semibold">Searching...</Text>
+                </TouchableOpacity>
+              )}
+              {lookupState === 'found' && foundItem && (
+                <>
+                  {foundIsOwner ? (
+                    <TouchableOpacity
+                      className="bg-orange-500 rounded-2xl py-4 items-center mb-3"
+                      onPress={() => {
+                        (navigation as any).navigate('ItemDetail', { stickerId: foundItem.id });
+                        resetScanner();
+                      }}
+                    >
+                      <Text className="text-white font-semibold">View Item</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      className="bg-orange-500 rounded-2xl py-4 items-center mb-3"
+                      onPress={() => {
+                        (navigation as any).navigate('ItemPublic', { itemId: foundItem.id, ownerUid: foundOwner?.uid });
+                        resetScanner();
+                      }}
+                    >
+                      <Text className="text-white font-semibold">Check Item</Text>
+                    </TouchableOpacity>
+                  )}
+                  {!foundIsOwner && (
+                    <TouchableOpacity
+                      className="bg-gray-900 rounded-2xl py-4 items-center mb-3"
+                      onPress={() => {
+                        // Guard: require a valid owner uid, otherwise warn
+                        if (!foundOwner?.uid) {
+                          showAlert('Unavailable', 'Owner info not available yet. Try again.');
+                          return;
+                        }
+                        // Navigate to Chat with ownerUid; the room id is derived from participants and will reuse any existing conversation
+                        (navigation as any).navigate('Chat', {
+                          itemName: foundItem.itemName,
+                          ownerName: foundOwner?.displayName || foundItem.ownerName,
+                          qrId: foundItem.qrId,
+                          ownerUid: foundOwner.uid,
+                          itemId: foundItem.id
+                        });
+                        resetScanner();
+                      }}
+                    >
+                      <Text className="text-white font-semibold">Contact Owner</Text>
+                    </TouchableOpacity>
+                  )}
+                </>
+              )}
+              {lookupState === 'not-found' && (
+                <TouchableOpacity
+                  className="bg-orange-500 rounded-2xl py-4 items-center mb-3"
+                  onPress={() => {
+                    (navigation as any).navigate('RegisterItem', { qrCode: manualCode || '' });
+                    resetScanner();
+                  }}
+                >
+                  <Text className="text-white font-semibold">Register This Sticker</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                className="bg-white border border-gray-300 rounded-2xl py-4 items-center"
+                onPress={resetScanner}
+              >
+                <Text className="text-gray-700 font-semibold">Scan Again</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       )}

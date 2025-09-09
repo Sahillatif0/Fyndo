@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, Image, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, ScrollView, Image, TouchableOpacity, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { RootStackParamList } from '../types/navigation';
 import { useStickersStore } from '../store';
@@ -12,6 +12,7 @@ import { useToasts } from '../components/Toast';
 import { useResponsive } from '../hooks/useResponsive';
 import { LinearGradient } from 'expo-linear-gradient';
 import { queueSet } from '../utils/offlineQueue';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Route params for viewing/editing an item
 // We'll pass stickerId
@@ -37,6 +38,7 @@ const categories = [
 ];
 
 export default function ItemDetailScreen() {
+  const insets = useSafeAreaInsets();
   const route = useRoute<RouteProp<RootStackParamList, 'ItemDetail'>>();
   const navigation = useNavigation();
   const { updateSticker, stickers, markAsLost, markAsFound, deleteSticker } = useStickersStore();
@@ -55,6 +57,15 @@ export default function ItemDetailScreen() {
     category: sticker?.category || categories[0],
     ownerNotes: sticker?.ownerNotes || ''
   });
+  const [kbHeight, setKbHeight] = useState(0);
+  const needsExtraLift = Platform.OS === 'android' && (typeof Platform.Version === 'number' ? Platform.Version <= 30 : true);
+
+  useEffect(() => {
+    if (!needsExtraLift) return;
+    const showSub = Keyboard.addListener('keyboardDidShow', e => setKbHeight(e.endCoordinates?.height || 0));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKbHeight(0));
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, [needsExtraLift]);
 
   if (!sticker) {
     return (
@@ -150,6 +161,7 @@ export default function ItemDetailScreen() {
   );
 
   return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? (insets.top || 0) + 12 : 0}>
     <View className="flex-1 bg-gray-50">
       {/* Enhanced Header with gradient */}
       <View className="bg-white border-b border-gray-100" style={{ paddingHorizontal: scale(20), paddingTop: scale(48), paddingBottom: scale(16) }}>
@@ -433,6 +445,11 @@ export default function ItemDetailScreen() {
         )}
       </View>
       <AlertComponent />
+      {/* Legacy Android spacer */}
+  {needsExtraLift && kbHeight > 0 && (
+        <View style={{ height: Math.max(0, kbHeight - (insets.bottom || 0)) }} />
+      )}
     </View>
+    </KeyboardAvoidingView>
   );
 }

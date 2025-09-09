@@ -4,10 +4,12 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
 Notifications.setNotificationHandler({
+  // shouldShowAlert deprecated in latest expo-notifications; banner/list cover iOS UI, Android shows by default
   handleNotification: async () => ({
-    shouldShowAlert: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
+    shouldShowBanner: true,   // iOS: show heads-up/banner
+    shouldShowList: true,     // iOS: appear in Notification Center list
   }),
 });
 

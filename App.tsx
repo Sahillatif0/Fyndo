@@ -6,10 +6,13 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { onAuthStateChanged } from 'firebase/auth';
 
+import NetworkBanner from './components/NetworkBanner';
 import { AppNavigator } from './navigation/AppNavigator';
 import ChatScreen from './screens/ChatScreen';
 import RegisterItemScreen from './screens/RegisterItemScreen';
 import ItemDetailScreen from './screens/ItemDetailScreen';
+import ItemPublicScreen from './screens/ItemPublicScreen';
+import GeneralChatScreen from './screens/GeneralChatScreen';
 import AuthScreen from './screens/auth/AuthScreen';
 import CompleteProfileScreen from './screens/CompleteProfileScreen';
 import { useAuthStore, useStickersStore, RegisteredSticker } from './store';
@@ -177,6 +180,7 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
+  <NetworkBanner />
       <NavigationContainer>
         <RootStack.Navigator
           screenOptions={{ headerShown: false }}
@@ -193,6 +197,8 @@ export default function App() {
               <RootStack.Screen name="Chat" component={ChatScreen} />
               <RootStack.Screen name="RegisterItem" component={RegisterItemScreen} />
               <RootStack.Screen name="ItemDetail" component={ItemDetailScreen} />
+              <RootStack.Screen name="ItemPublic" component={ItemPublicScreen} />
+              <RootStack.Screen name="GeneralChat" component={GeneralChatScreen} />
             </>
           )}
         </RootStack.Navigator>

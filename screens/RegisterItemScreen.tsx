@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StatusBar, Image } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StatusBar, Image, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
@@ -12,11 +12,13 @@ import { db } from '../config/firebase';
 import { navigateToTab } from '../utils/navigation';
 import { useCustomAlert } from '../components/CustomAlert';
 import { useResponsive } from '../hooks/useResponsive';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type RegisterItemScreenNavigationProp = StackNavigationProp<RootStackParamList, 'RegisterItem'>;
 type RegisterItemScreenRouteProp = RouteProp<RootStackParamList, 'RegisterItem'>;
 
 export default function RegisterItemScreen() {
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation<RegisterItemScreenNavigationProp>();
   const { isSmallPhone, scale } = useResponsive();
   const route = useRoute<RegisterItemScreenRouteProp>();
@@ -34,6 +36,15 @@ export default function RegisterItemScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
+  const [kbHeight, setKbHeight] = useState(0);
+  const needsExtraLift = Platform.OS === 'android' && (typeof Platform.Version === 'number' ? Platform.Version <= 30 : true);
+
+  useEffect(() => {
+    if (!needsExtraLift) return;
+    const showSub = Keyboard.addListener('keyboardDidShow', e => setKbHeight(e.endCoordinates?.height || 0));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKbHeight(0));
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, [needsExtraLift]);
 
   const categories = [
     'Personal Items',
@@ -170,6 +181,7 @@ export default function RegisterItemScreen() {
   );
 
   return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? (insets.top || 0) + 12 : 0}>
     <View className="flex-1 bg-gray-50">
       <StatusBar barStyle="dark-content" backgroundColor="#F9FAFB" />
       
@@ -198,7 +210,13 @@ export default function RegisterItemScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: scale(24), paddingTop: scale(24) }} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: scale(24), paddingTop: scale(24) }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="always"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
+      >
         {/* Item Name */}
         <View style={{ marginBottom: scale(24) }}>
           <Text className="font-semibold text-gray-900" style={{ fontSize: scale(16), marginBottom: scale(12) }}>Item Name *</Text>
@@ -210,6 +228,7 @@ export default function RegisterItemScreen() {
             className="bg-white border border-gray-200 rounded-2xl text-gray-900"
             style={{ paddingHorizontal: scale(16), paddingVertical: scale(14), fontSize: scale(14) }}
             maxLength={50}
+            blurOnSubmit={false}
           />
         </View>
 
@@ -226,6 +245,7 @@ export default function RegisterItemScreen() {
             multiline
             numberOfLines={3}
             maxLength={200}
+            blurOnSubmit={false}
           />
           <Text className="text-gray-400" style={{ fontSize: scale(10), marginTop: scale(6) }}>{itemDescription.length}/200 characters</Text>
         </View>
@@ -253,6 +273,7 @@ export default function RegisterItemScreen() {
             multiline
             numberOfLines={2}
             maxLength={150}
+            blurOnSubmit={false}
           />
         </View>
 
@@ -304,7 +325,12 @@ export default function RegisterItemScreen() {
           <Text className={`text-center font-bold ${isLoading || !itemName.trim() || !itemDescription.trim() ? 'text-gray-500' : 'text-white'}`} style={{ fontSize: scale(16) }}>{isLoading ? 'Registering...' : 'Register Item'}</Text>
         </TouchableOpacity>
       </View>
+      {/* Legacy Android spacer */}
+  {needsExtraLift && kbHeight > 0 && (
+        <View style={{ height: Math.max(0, kbHeight - (insets.bottom || 0)) }} />
+      )}
       <AlertComponent />
     </View>
+    </KeyboardAvoidingView>
   );
 }

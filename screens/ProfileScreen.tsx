@@ -1,15 +1,16 @@
-import React, { useState, useRef } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, TextInput, Platform, KeyboardAvoidingView, Image, ActivityIndicator } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, TextInput, Platform, KeyboardAvoidingView, Image, ActivityIndicator, Keyboard } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../store';
 import { signOut, updateProfile } from 'firebase/auth';
 import { auth, db } from '../config/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import * as ImagePicker from 'expo-image-picker';
-import * as ImageManipulator from 'expo-image-manipulator';
 import { useCustomAlert } from '../components/CustomAlert';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function ProfileScreen() {
+  const insets = useSafeAreaInsets();
   const { user, userProfile, logout } = useAuthStore();
   const [isEditing, setIsEditing] = useState(false);
   const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
@@ -20,6 +21,15 @@ export default function ProfileScreen() {
   const [saving, setSaving] = useState(false);
   const editNameRef = useRef(displayName); // live editing buffer (no re-render per keystroke)
   const { showAlert, AlertComponent } = useCustomAlert();
+  const [kbHeight, setKbHeight] = useState(0);
+  const needsExtraLift = Platform.OS === 'android' && (typeof Platform.Version === 'number' ? Platform.Version <= 30 : true);
+
+  useEffect(() => {
+    if (!needsExtraLift) return;
+    const showSub = Keyboard.addListener('keyboardDidShow', e => setKbHeight(e.endCoordinates?.height || 0));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKbHeight(0));
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, [needsExtraLift]);
 
   // const handleDisplayNameChange = useCallback((text: string) => {
   //   console.log('Display name change:', text);
@@ -48,17 +58,15 @@ export default function ProfileScreen() {
     );
   };
 
+  // Simplified image handler (manipulator removed to reduce native size)
   const processImage = async (uri: string, base64?: string, mimeType?: string) => {
+    setIsProcessingImage(true);
     try {
-      setIsProcessingImage(true);
-      const manip = await ImageManipulator.manipulateAsync(
-        uri,
-        [{ resize: { width: 256 } }],
-        { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG, base64: true }
-      );
-      setAvatar(`data:${mimeType || 'image/jpeg'};base64,${manip.base64}`);
-    } catch (e) {
-      console.warn('Avatar process failed', e);
+      if (base64) {
+        setAvatar(`data:${mimeType || 'image/jpeg'};base64,${base64}`);
+      } else {
+        setAvatar(uri); // fallback (will not embed base64)
+      }
     } finally {
       setIsProcessingImage(false);
     }
@@ -229,7 +237,7 @@ export default function ProfileScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? (insets.top || 0) + 12 : 0}>
     <ScrollView 
       className="flex-1 bg-gray-50" 
       showsVerticalScrollIndicator={false}
@@ -395,6 +403,10 @@ export default function ProfileScreen() {
       <View className="h-20" />
       <AlertComponent />
   </ScrollView>
+  {/* Legacy Android spacer */}
+  {needsExtraLift && kbHeight > 0 && (
+    <View style={{ height: Math.max(0, kbHeight - (insets.bottom || 0)) }} />
+  )}
   </KeyboardAvoidingView>
   );
 }

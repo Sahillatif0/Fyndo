@@ -1,27 +1,9 @@
 import React, { useEffect } from 'react';
-import { View, Text, ScrollView, Dimensions } from 'react-native';
+import { View, Text, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LineChart, PieChart } from 'react-native-chart-kit';
 import { useStickersStore } from '../store';
 
-const screenWidth = Dimensions.get('window').width;
-
-const chartConfig = {
-  backgroundColor: '#FFFFFF',
-  backgroundGradientFrom: '#FFFFFF',
-  backgroundGradientTo: '#FFFFFF',
-  decimalPlaces: 0,
-  color: (opacity = 1) => `rgba(249, 115, 22, ${opacity})`, // Orange
-  labelColor: (opacity = 1) => `rgba(75, 85, 99, ${opacity})`, // Gray
-  style: {
-    borderRadius: 16,
-  },
-  propsForDots: {
-    r: '6',
-    strokeWidth: '2',
-    stroke: '#F97316',
-  },
-};
+// Charts removed; stats kept minimal
 
 export default function StatsScreen() {
   const { stickers } = useStickersStore();
@@ -62,19 +44,7 @@ export default function StatsScreen() {
     legendFontSize: 12,
   }));
 
-  const lineData = {
-    labels: scanHistory.map((item) => {
-      const date = new Date(item.date);
-      return `${date.getMonth() + 1}/${date.getDate()}`;
-    }),
-    datasets: [
-      {
-        data: scanHistory.map((item) => item.count),
-        color: (opacity = 1) => `rgba(249, 115, 22, ${opacity})`,
-        strokeWidth: 3,
-      },
-    ],
-  };
+  // lineData removed
 
   const StatCard = ({ icon, title, value, subtitle }: {
     icon: string;
@@ -133,47 +103,37 @@ export default function StatsScreen() {
         </View>
       </View>
 
-      {/* Scan History Chart */}
-      {scanHistory.length > 0 && (
-        <View className="px-4 mb-6">
-          <View className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <Text className="text-lg font-bold text-gray-900 mb-4">Scan Activity (7 days)</Text>
-            <LineChart
-              data={lineData}
-              width={screenWidth - 80}
-              height={200}
-              chartConfig={chartConfig}
-              bezier
-              style={{
-                marginVertical: 8,
-                borderRadius: 16,
-              }}
-            />
+      {/* Lightweight placeholders replacing heavy charts */}
+      <View className="px-4 mb-6">
+        <View className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+          <Text className="text-lg font-bold text-gray-900 mb-2">Scan Activity (7 days)</Text>
+          <Text className="text-xs text-gray-500 mb-4">Charts removed for lighter build. Re-enable by adding react-native-chart-kit.</Text>
+          <View className="h-24 rounded-xl bg-orange-50 border border-dashed border-orange-300 items-center justify-center">
+            <Text className="text-orange-600 text-xs font-medium">Chart disabled</Text>
           </View>
         </View>
-      )}
+      </View>
 
-      {/* Categories Distribution */}
-      {pieData.length > 0 && (
-        <View className="px-4 mb-6">
-          <View className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <Text className="text-lg font-bold text-gray-900 mb-4">Categories Distribution</Text>
-            <PieChart
-              data={pieData}
-              width={screenWidth - 80}
-              height={200}
-              chartConfig={chartConfig}
-              accessor="population"
-              backgroundColor="transparent"
-              paddingLeft="15"
-              style={{
-                marginVertical: 8,
-                borderRadius: 16,
-              }}
-            />
+      <View className="px-4 mb-6">
+        <View className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+          <Text className="text-lg font-bold text-gray-900 mb-2">Categories Distribution</Text>
+          <Text className="text-xs text-gray-500 mb-4">Pie chart removed for bundle size reduction.</Text>
+          <View className="rounded-xl overflow-hidden">
+            {pieData.slice(0,5).map(p => (
+              <View key={p.name} className="flex-row items-center py-2 border-b border-gray-100 last:border-b-0">
+                <View style={{ width:14, height:14, borderRadius:4, backgroundColor: p.color }} className="mr-3" />
+                <Text className="flex-1 text-gray-700 text-sm">{p.name}</Text>
+                <Text className="text-gray-500 text-xs">{p.population}</Text>
+              </View>
+            ))}
+            {pieData.length === 0 && (
+              <Text className="text-gray-400 text-center py-4 text-xs">No categories yet</Text>
+            )}
           </View>
         </View>
-      )}
+      </View>
+
+  {/* (Old pie chart section removed) */}
 
       {/* Empty State */}
       {totalStickers === 0 && (

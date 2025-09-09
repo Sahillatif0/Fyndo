@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useStickersStore, useAuthStore } from '../store';
 import { useCustomAlert } from '../components/CustomAlert';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const categories = [
   'Personal Items',
@@ -19,6 +20,7 @@ const categories = [
 ];
 
 export default function ItemDetailsScreen() {
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { addSticker } = useStickersStore();
   const { userProfile, user } = useAuthStore();
@@ -32,6 +34,15 @@ export default function ItemDetailsScreen() {
     qrCode: '',
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [kbHeight, setKbHeight] = useState(0);
+  const needsExtraLift = Platform.OS === 'android' && (typeof Platform.Version === 'number' ? Platform.Version <= 30 : true);
+
+  useEffect(() => {
+    if (!needsExtraLift) return;
+    const showSub = Keyboard.addListener('keyboardDidShow', e => setKbHeight(e.endCoordinates?.height || 0));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKbHeight(0));
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, [needsExtraLift]);
 
   const handleSave = async () => {
     if (!formData.itemName.trim()) {
@@ -150,6 +161,7 @@ export default function ItemDetailsScreen() {
   );
 
   return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? (insets.top || 0) + 12 : 0}>
     <View className="flex-1 bg-gray-50">
       {/* Header */}
       <View className="bg-white px-6 pt-12 pb-6 rounded-b-3xl shadow-sm">
@@ -230,7 +242,12 @@ export default function ItemDetailsScreen() {
         
         <View className="h-20" />
       </ScrollView>
+      {/* Legacy Android spacer */}
+  {needsExtraLift && kbHeight > 0 && (
+        <View style={{ height: Math.max(0, kbHeight - (insets.bottom || 0)) }} />
+      )}
       <AlertComponent />
     </View>
+    </KeyboardAvoidingView>
   );
 }
